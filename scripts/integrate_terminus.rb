@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
 require "fileutils"
+require "pathname"
 require "xcodeproj"
 
 dopamine = File.expand_path(ARGV.fetch(0))
