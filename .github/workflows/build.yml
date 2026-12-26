@@ -12,34 +12,34 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
-      - name: Check out source
+      - name: Check out Slopamine build scripts
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
 
-      - name: Verify Dopamine source tree
+      - name: Fetch Dopamine and FilzaJailed27 sources
         run: |
-          if [ ! -f "Application/Dopamine.xcodeproj/project.pbxproj" ]; then
-            echo "::error::Slopamine is empty or does not contain Application/Dopamine.xcodeproj."
-            echo "Push the Dopamine/Slopamine source tree to this repository first."
-            exit 1
-          fi
+          mkdir -p build
+          git clone --recurse-submodules --branch 3.x https://github.com/opa334/Dopamine.git build/Dopamine
+          git clone --branch main https://github.com/34306/FilzaJailed27.git build/FilzaJailed27
 
       - name: Install build tools
         run: |
-          brew update
-          brew install ldid
+          brew install xcodegen ldid || true
+          gem install xcodeproj --no-document
+
+      - name: Apply Terminus/Momentarius integration
+        run: |
+          ruby scripts/integrate_terminus.rb "$GITHUB_WORKSPACE/build/Dopamine" "$GITHUB_WORKSPACE/build/FilzaJailed27"
 
       - name: Build Dopamine application
-        working-directory: Application
+        working-directory: build/Dopamine/Application
         run: |
           xcodebuild \
             -project Dopamine.xcodeproj \
@@ -53,7 +53,7 @@ jobs:
             GCC_PREPROCESSOR_DEFINITIONS='NIGHTLY=1'
 
       - name: Package IPA
-        working-directory: Application
+        working-directory: build/Dopamine/Application
         run: |
           APP="build/Build/Products/Debug-iphoneos/Dopamine.app"
           test -d "$APP"
@@ -64,12 +64,12 @@ jobs:
           cp -R "$APP" Payload/Dopamine.app
           ditto -c -k --sequesterRsrc --keepParent Payload Slopamine.ipa
 
-      - name: Upload IPA and build logs
+      - name: Upload IPA and build products
         uses: actions/upload-artifact@v4
         with:
           name: slopamine-ipa-${{ github.sha }}
           path: |
-            Application/Slopamine.ipa
-            Application/build/Build/Products/Debug-iphoneos/Dopamine.app
+            build/Dopamine/Application/Slopamine.ipa
+            build/Dopamine/Application/build/Build/Products/Debug-iphoneos/Dopamine.app
           if-no-files-found: error
           retention-days: 14
